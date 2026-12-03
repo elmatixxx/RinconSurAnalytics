@@ -94,10 +94,25 @@ Se consume con **un cliente Retrofit separado** (`ClimaRetrofitClient`), por lo 
 
 ## 6. APK firmado y llave `.jks`
 
-- APK: `app/release/app-release.apk`
-- Llave: `keystore/rinconsur.jks` (configurada en `app/build.gradle.kts` → `signingConfigs`)
+- **APK firmado:** [`app/release/app-release.apk`](app/release/app-release.apk) (versión 1.0, ~15 MB)
+- **Llave:** [`keystore/rinconsur.jks`](keystore/rinconsur.jks), alias `rinconsur`, RSA 2048, válida por 10.000 días
+- **Configuración:** `app/build.gradle.kts` → `signingConfigs { create("release") }`. Las contraseñas se leen desde
+  `keystore.properties`, que está en `.gitignore` y **no se sube** al repositorio.
 
-_(Agregar aquí la captura del APK firmado y del .jks)_
+Verificación de la firma (`apksigner verify --print-certs`):
+
+```text
+Verified using v2 scheme (APK Signature Scheme v2): true
+Signer #1 certificate DN: CN=Rincon Sur Analytics, OU=DSY1105, O=DuocUC, L=Santiago, C=CL
+Signer #1 certificate SHA-256 digest: f026e5063971eb60a4957dad9d12a37bfaf3fa4692bb8ff503c9d3bc0905cbf5
+```
+
+Para regenerarlo: crear `keystore.properties` en la raíz con `storeFile`, `storePassword`, `keyAlias` y `keyPassword`, y ejecutar `./gradlew assembleRelease`
+(o en Android Studio: *Build → Generate Signed App Bundle / APK*).
+
+APK de release instalado en el emulador, conectado al backend y a Open-Meteo:
+
+<img src="docs/capturas/07-apk-release.png" width="220">
 
 ---
 
