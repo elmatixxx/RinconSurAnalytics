@@ -11,12 +11,13 @@ Caso **DSY1105 – Desarrollo de Aplicaciones Móviles (DuocUC)** · Evaluación
 
 **Rincón Sur Analytics**: app móvil (Kotlin + Jetpack Compose) + microservicio Spring Boot + PostgreSQL (Supabase).
 
-## 2. Integrantes
+## 2. Integrante
 
-| Nombre | Rol principal | GitHub |
+Proyecto desarrollado de forma individual.
+
+| Nombre | Rol | GitHub |
 |---|---|---|
-| Matías Flores | App móvil / Retrofit / pruebas | [@elmatixxx](https://github.com/elmatixxx) |
-| _Integrante 2_ | _Backend Spring Boot / BD / APK_ | _@usuario_ |
+| Matías Flores | Desarrollo completo: app móvil, Retrofit, backend Spring Boot, base de datos, pruebas y APK firmado | [@elmatixxx](https://github.com/elmatixxx) |
 
 ## 3. Funcionalidades
 
