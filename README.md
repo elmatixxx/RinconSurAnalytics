@@ -114,7 +114,3 @@ Para regenerarlo: crear `keystore.properties` en la raíz con `storeFile`, `stor
 APK de release instalado en el emulador, conectado al backend y a Open-Meteo:
 
 <img src="docs/capturas/07-apk-release.png" width="220">
-
----
-
-**Planificación:** _(enlace o captura del tablero Trello)_
