@@ -6,7 +6,7 @@
  * Encargado del almacenamiento local estructurado utilizando Jetpack DataStore (Preferences).
  * Su función es guardar y proveer de forma reactiva (mediante Kotlin Flows) las preferencias
  * y datos de sesión del usuario actual (nombre y correo electrónico) entre aperturas de la app.
- * Cumple con el requisito de almacenamiento local complementario a SQLite.
+ * Es el almacenamiento local de la app; los datos de negocio viven en el backend (Retrofit).
  * ===================================================================================
  */
 package cl.duocuc.rinconsuranalytics.data.datastore

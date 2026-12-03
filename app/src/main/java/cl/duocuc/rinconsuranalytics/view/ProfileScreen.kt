@@ -94,7 +94,7 @@ fun ProfileScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("SESIÓN ACTIVA", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
-                    Text("Token JWT válido por 8 horas.", style = MaterialTheme.typography.bodySmall)
+                    Text("Sesión validada por el backend y guardada en el dispositivo (DataStore).", style = MaterialTheme.typography.bodySmall)
 
                     Spacer(modifier = Modifier.height(8.dp))
 

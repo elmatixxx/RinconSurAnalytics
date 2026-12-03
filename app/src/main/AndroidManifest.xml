@@ -9,6 +9,10 @@
     <!-- Permisos para BiometricPrompt -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
+    <!-- Permisos de red: Retrofit necesita INTERNET para llamar al backend Spring Boot -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -17,7 +21,10 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.RinconSurAnalytics">
+        android:theme="@style/Theme.RinconSurAnalytics"
+        android:usesCleartextTraffic="true"
+        tools:targetApi="31">
+        <!-- usesCleartextTraffic: permite HTTP (sin S) hacia el backend local 10.0.2.2:8080 -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

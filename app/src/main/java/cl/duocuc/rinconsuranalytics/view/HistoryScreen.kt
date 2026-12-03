@@ -3,10 +3,10 @@
  * COMPONABLE: HistoryScreen (Pantalla 6)
  * ===================================================================================
  * DESCRIPCIÓN Y FUNCIÓN EN EL PROYECTO:
- * Pantalla de Historial Local. Consume reactivamente los datos almacenados en la base
- * de datos SQLite (Room) mediante `Flow` y `collectAsState`, permitiendo filtrar
- * registros por tipo (Todos, Tránsito, Compradores), ver detalles completos y
- * editar cualquier registro (acompañantes, género, observaciones, etc.) usando el botón de editar.
+ * Pantalla de Historial. Al abrirse pide los registros al backend (GET /api/accesos)
+ * a través de RegisterViewModel + Retrofit y los observa con `collectAsState`.
+ * Permite filtrar por tipo (Todos, Tránsito, Compradores), editar un registro
+ * (PUT /api/accesos/{id}), eliminarlo (DELETE /api/accesos/{id}) y recargar la lista.
  * ===================================================================================
  */
 package cl.duocuc.rinconsuranalytics.view
@@ -15,15 +15,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import cl.duocuc.rinconsuranalytics.model.AccessEntity
+import android.widget.Toast
+import cl.duocuc.rinconsuranalytics.model.Acceso
 import cl.duocuc.rinconsuranalytics.navigations.BottomNavigationBar
 import cl.duocuc.rinconsuranalytics.viewmodel.RegisterViewModel
 import java.text.SimpleDateFormat
@@ -35,9 +38,46 @@ fun HistoryScreen(
     navController: NavController,
     viewModel: RegisterViewModel
 ) {
-    val accesses by viewModel.allAccesses.collectAsState(initial = emptyList())
+    val accesses by viewModel.accesos.collectAsState()
+    val cargando by viewModel.cargando.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     var filtro by remember { mutableStateOf("Todos") }
-    var editingAccess by remember { mutableStateOf<AccessEntity?>(null) }
+    var editingAccess by remember { mutableStateOf<Acceso?>(null) }
+    var deletingAccess by remember { mutableStateOf<Acceso?>(null) }
+
+    // Al entrar a la pantalla se piden los datos al backend
+    LaunchedEffect(Unit) { viewModel.cargarAccesos() }
+
+    // Mensajes de éxito / error de las llamadas a la API
+    LaunchedEffect(uiState.error, uiState.mensajeExito) {
+        uiState.error?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            viewModel.clearError()
+        }
+        uiState.mensajeExito?.let {
+            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            viewModel.clearMensaje()
+        }
+    }
+
+    // Confirmación antes de eliminar
+    deletingAccess?.let { access ->
+        AlertDialog(
+            onDismissRequest = { deletingAccess = null },
+            title = { Text("Eliminar registro") },
+            text = { Text("¿Eliminar la muestra del Acceso ${access.accesoId}? Esta acción no se puede deshacer.") },
+            confirmButton = {
+                Button(onClick = {
+                    access.id?.let { viewModel.eliminarAcceso(it) }
+                    deletingAccess = null
+                }) { Text("ELIMINAR") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingAccess = null }) { Text("Cancelar") }
+            }
+        )
+    }
 
     val filteredList = accesses.filter { access ->
         when (filtro) {
@@ -132,10 +172,11 @@ fun HistoryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Historial Local (ROOM)") },
+                title = { Text("Historial (API REST)") },
                 actions = {
-                    IconButton(onClick = { }) {
-                        Icon(Icons.Default.FilterList, contentDescription = "Filtrar")
+                    // Recarga manual desde el servidor
+                    IconButton(onClick = { viewModel.cargarAccesos() }, enabled = !cargando) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Recargar")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -166,9 +207,13 @@ fun HistoryScreen(
                 }
             }
 
-            if (filteredList.isEmpty()) {
+            if (cargando && accesses.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No hay registros locales guardados.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
+                    CircularProgressIndicator()
+                }
+            } else if (filteredList.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("No hay registros en el servidor.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
                 }
             } else {
                 LazyColumn(
@@ -178,7 +223,7 @@ fun HistoryScreen(
                     items(filteredList) { access ->
                         val tipoStr = if (access.esComprador) "🛍 Comprador" else "🚶 Tránsito (${access.rangoEtario})"
                         val direccionStr = if (access.esIngreso) "⤵ Entrada" else "⤴ Salida"
-                        val fechaStr = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(access.timestamp))
+                        val fechaStr = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(access.timestamp ?: 0L))
 
                         ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
@@ -190,16 +235,17 @@ fun HistoryScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Acceso ${access.accesoId} - $tipoStr", style = MaterialTheme.typography.titleMedium)
+                                    Text("Acceso ${access.accesoId} - $tipoStr", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                                     
-                                    // Botón de Edición Visible con Texto e Icono
-                                    OutlinedButton(
-                                        onClick = { editingAccess = access },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                                    ) {
-                                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Editar")
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        // Editar -> PUT /api/accesos/{id}
+                                        IconButton(onClick = { editingAccess = access }) {
+                                            Icon(Icons.Default.Edit, contentDescription = "Editar")
+                                        }
+                                        // Eliminar -> DELETE /api/accesos/{id}
+                                        IconButton(onClick = { deletingAccess = access }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Eliminar", tint = MaterialTheme.colorScheme.error)
+                                        }
                                     }
                                 }
 

@@ -5,7 +5,7 @@
  * DESCRIPCIÓN Y FUNCIÓN EN EL PROYECTO:
  * Pantalla de Registro de Muestra. Contiene el formulario validado para capturar
  * datos de conteo (acceso, dirección de flujo, tipo de cliente, edad, género y observaciones).
- * Almacena los datos en la base de datos local SQLite (Room) mediante el ViewModel y
+ * Envía los datos al backend (POST /api/accesos) mediante el ViewModel + Retrofit y
  * limpia automáticamente el formulario tras guardar para evitar duplicados.
  * ===================================================================================
  */
@@ -182,6 +182,17 @@ fun RegisterScreen(
                 Snackbar(action = {
                     TextButton(onClick = { viewModel.clearMensaje() }) { Text("OK") }
                 }) {
+                    Text(mensaje)
+                }
+            }
+
+            // Error de la API (ej. backend apagado o datos inválidos)
+            state.error?.let { mensaje ->
+                Snackbar(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    action = { TextButton(onClick = { viewModel.clearError() }) { Text("OK") } }
+                ) {
                     Text(mensaje)
                 }
             }

@@ -3,9 +3,9 @@
  * COMPONABLE: CreateAccountScreen
  * ===================================================================================
  * DESCRIPCIÓN Y FUNCIÓN EN EL PROYECTO:
- * Pantalla de registro de nueva cuenta de operador. Incluye validación de formularios
- * y soporte para autenticación mediante APIs externas (Google/Gmail y Microsoft).
- * Actualiza de forma reactiva las preferencias de usuario mediante DataStore y ViewModel.
+ * Pantalla de registro de nueva cuenta de operador. Los datos se envían al backend
+ * (POST /api/usuarios) mediante AuthViewModel + Retrofit, que valida el formulario
+ * antes de llamar a la API. Si el email ya existe, el backend responde 409 y se muestra el mensaje.
  * ===================================================================================
  */
 package cl.duocuc.rinconsuranalytics.view
@@ -26,17 +26,28 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import cl.duocuc.rinconsuranalytics.viewmodel.AuthUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateAccountScreen(
-    onNavigateBack: () -> Unit,
-    onAccountCreatedSuccess: (String, String) -> Unit
+    authState: AuthUiState,
+    onRegister: (nombre: String, email: String, password: String) -> Unit,
+    onErrorShown: () -> Unit,
+    onNavigateBack: () -> Unit
 ) {
     var nombre by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     val context = LocalContext.current
+
+    // Muestra errores de validación o del backend (ej. "El email ya está registrado")
+    LaunchedEffect(authState.error) {
+        authState.error?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            onErrorShown()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -106,35 +117,26 @@ fun CreateAccountScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Botón Registrarse con Correo
+            // Botón Crear Cuenta -> AuthViewModel.registrar() -> POST /api/usuarios
+            // Al responder OK, NavGraph detecta el usuario y navega al Dashboard.
             Button(
-                onClick = {
-                    if (email.isBlank() || password.isBlank()) {
-                        Toast.makeText(context, "Completa todos los campos", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(context, "Cuenta creada exitosamente para $email", Toast.LENGTH_SHORT).show()
-                        onAccountCreatedSuccess(nombre, email)
-                    }
-                },
+                onClick = { onRegister(nombre, email, password) },
+                enabled = !authState.isLoading,
                 modifier = Modifier.fillMaxWidth().height(50.dp)
             ) {
-                Text("CREAR CUENTA")
+                if (authState.isLoading) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                } else {
+                    Text("CREAR CUENTA")
+                }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Botón Registrarse con Google (Gmail)
-            OutlinedButton(
-                onClick = {
-                    val googleName = if (nombre.isBlank()) "Usuario Google" else nombre
-                    val googleEmail = if (email.isBlank()) "usuario.google@gmail.com" else email
-                    Toast.makeText(context, "Autenticación con Google (Gmail) exitosa", Toast.LENGTH_SHORT).show()
-                    onAccountCreatedSuccess(googleName, googleEmail)
-                },
-                modifier = Modifier.fillMaxWidth().height(50.dp)
-            ) {
-                Text("🔴 REGISTRARSE CON GOOGLE (GMAIL)")
-            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "La contraseña debe tener al menos 6 caracteres",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline
+            )
         }
     }
 }

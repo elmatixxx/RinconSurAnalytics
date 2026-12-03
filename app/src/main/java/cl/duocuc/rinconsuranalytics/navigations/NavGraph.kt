@@ -6,6 +6,8 @@
  * Controla la navegación funcional y las transiciones animadas de la aplicación.
  * Define el grafo de navegación (NavHost) conectando las 9 pantallas desarrolladas
  * e incorporando animaciones fluidas (fade in/out y deslizamiento) requeridas por la rúbrica.
+ * Login y Crear Cuenta usan AuthViewModel (backend vía Retrofit); al autenticarse
+ * se copia el usuario al RegisterViewModel y se navega al Dashboard.
  * ===================================================================================
  */
 package cl.duocuc.rinconsuranalytics.navigations
@@ -13,19 +15,34 @@ package cl.duocuc.rinconsuranalytics.navigations
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import cl.duocuc.rinconsuranalytics.repository.AccessRepository
 import cl.duocuc.rinconsuranalytics.view.*
+import cl.duocuc.rinconsuranalytics.viewmodel.AuthViewModel
+import cl.duocuc.rinconsuranalytics.viewmodel.ClimaViewModel
 import cl.duocuc.rinconsuranalytics.viewmodel.RegisterViewModel
 
 @Composable
 fun NavGraph(
+    authViewModel: AuthViewModel,
     registerViewModel: RegisterViewModel,
-    repository: AccessRepository
+    climaViewModel: ClimaViewModel
 ) {
     val navController = rememberNavController()
+    val authState by authViewModel.uiState.collectAsState()
+
+    // Cuando el backend confirma el login/registro, se guarda el perfil y se entra al Dashboard
+    LaunchedEffect(authState.usuario) {
+        val usuario = authState.usuario ?: return@LaunchedEffect
+        registerViewModel.setUserProfile(usuario.nombre, usuario.email, usuario.id)
+        navController.navigate(Screen.Dashboard.route) {
+            popUpTo(0) { inclusive = true }
+        }
+    }
 
     NavHost(
         navController = navController,
@@ -34,6 +51,9 @@ fun NavGraph(
         // 1. Login
         composable(Screen.Login.route) {
             LoginScreen(
+                authState = authState,
+                onLogin = { email, password -> authViewModel.login(email, password) },
+                onErrorShown = { authViewModel.limpiarError() },
                 onLoginSuccess = { navController.navigate(Screen.Dashboard.route) { popUpTo(Screen.Login.route) { inclusive = true } } },
                 onNavigateToRecover = { navController.navigate(Screen.RecoverPassword.route) },
                 onNavigateToCreateAccount = { navController.navigate(Screen.CreateAccount.route) }
@@ -43,13 +63,10 @@ fun NavGraph(
         // 1.1. Crear Cuenta (con opción Gmail / Google)
         composable(Screen.CreateAccount.route) {
             CreateAccountScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onAccountCreatedSuccess = { name, email ->
-                    registerViewModel.setUserProfile(name, email)
-                    navController.navigate(Screen.Dashboard.route) {
-                        popUpTo(Screen.Login.route) { inclusive = true }
-                    }
-                }
+                authState = authState,
+                onRegister = { nombre, email, password -> authViewModel.registrar(nombre, email, password) },
+                onErrorShown = { authViewModel.limpiarError() },
+                onNavigateBack = { navController.popBackStack() }
             )
         }
 
@@ -64,6 +81,8 @@ fun NavGraph(
         composable(Screen.Dashboard.route) {
             DashboardScreen(
                 navController = navController,
+                viewModel = registerViewModel,
+                climaViewModel = climaViewModel,
                 onNavigateToRegister = { navController.navigate(Screen.Register.route) }
             )
         }
@@ -84,7 +103,7 @@ fun NavGraph(
             )
         }
 
-        // 6. Historial Local (ROOM)
+        // 6. Historial (API REST)
         composable(Screen.History.route) {
             HistoryScreen(
                 navController = navController,
@@ -102,7 +121,8 @@ fun NavGraph(
         // 8. Configuración API REST
         composable(Screen.ApiConfig.route) {
             ApiConfigScreen(
-                navController = navController
+                navController = navController,
+                viewModel = registerViewModel
             )
         }
 
@@ -112,6 +132,7 @@ fun NavGraph(
                 navController = navController,
                 viewModel = registerViewModel,
                 onLogout = {
+                    authViewModel.cerrarSesion()
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }
                     }

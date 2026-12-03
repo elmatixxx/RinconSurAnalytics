@@ -3,7 +3,9 @@
  * COMPONABLE: LoginScreen (Pantalla 1)
  * ===================================================================================
  * DESCRIPCIÓN Y FUNCIÓN EN EL PROYECTO:
- * Pantalla de Autenticación y Login. Incluye validación de credenciales, acceso
+ * Pantalla de Autenticación y Login. Las credenciales (email + contraseña) se validan
+ * contra el backend Spring Boot mediante Retrofit (POST /api/usuarios/login) a través
+ * de AuthViewModel. Incluye además acceso
  * mediante **BiometricPrompt** (huella digital o reconocimiento facial) y un selector
  * de APIs externas para autenticación con Google (Gmail), Microsoft y OAuth2 institucional.
  * ===================================================================================
@@ -15,9 +17,9 @@ import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,18 +30,31 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import cl.duocuc.rinconsuranalytics.viewmodel.AuthUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(
+    authState: AuthUiState,
+    onLogin: (email: String, password: String) -> Unit,
+    onErrorShown: () -> Unit,
     onLoginSuccess: () -> Unit,
     onNavigateToRecover: () -> Unit,
     onNavigateToCreateAccount: () -> Unit
 ) {
-    var usuario by remember { mutableStateOf("operador_plazanorte") }
-    var password by remember { mutableStateOf("123456") }
+    // Valores de prueba = usuario admin creado por data.sql en el backend
+    var email by remember { mutableStateOf("admin@rinconsur.cl") }
+    var password by remember { mutableStateOf("admin123") }
     var showSocialDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
+
+    // Si el backend (o la validación local) devuelve un error, se muestra una sola vez
+    LaunchedEffect(authState.error) {
+        authState.error?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            onErrorShown()
+        }
+    }
 
     fun launchBiometric() {
         val activity = context as? FragmentActivity
@@ -148,14 +163,16 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            // Campo Usuario / RUT
+            // Campo Email
             OutlinedTextField(
-                value = usuario,
-                onValueChange = { usuario = it },
-                label = { Text("USUARIO / RUT") },
-                leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                value = email,
+                onValueChange = { email = it },
+                label = { Text("EMAIL") },
+                leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                enabled = !authState.isLoading
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -169,7 +186,8 @@ fun LoginScreen(
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                enabled = !authState.isLoading
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -183,12 +201,17 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Botón Iniciar Sesión
+            // Botón Iniciar Sesión -> AuthViewModel.login() -> Retrofit
             Button(
-                onClick = onLoginSuccess,
+                onClick = { onLogin(email, password) },
+                enabled = !authState.isLoading,
                 modifier = Modifier.fillMaxWidth().height(50.dp)
             ) {
-                Text("INICIAR SESIÓN", style = MaterialTheme.typography.titleMedium)
+                if (authState.isLoading) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                } else {
+                    Text("INICIAR SESIÓN", style = MaterialTheme.typography.titleMedium)
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -199,7 +222,12 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
             ) {
-                Text("🌐 ACCEDER CON GOOGLE / MICROSOFT / GMAIL")
+                // Una sola línea: el botón tiene alto fijo (50.dp) y una segunda línea quedaba cortada
+                Text(
+                    "🌐 ACCEDER CON GOOGLE / MICROSOFT",
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))

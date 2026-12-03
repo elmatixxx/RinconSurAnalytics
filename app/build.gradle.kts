@@ -2,7 +2,6 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
-    id("kotlin-kapt")
 }
 
 android {
@@ -17,6 +16,10 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // URL del backend leída desde gradle.properties -> disponible en código como BuildConfig.API_BASE_URL
+        val apiUrl = (project.findProperty("RINCONSUR_API_URL") as String?) ?: "http://10.0.2.2:8080/"
+        buildConfigField("String", "API_BASE_URL", "\"$apiUrl\"")
     }
 
     buildTypes {
@@ -37,6 +40,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true // necesario para generar BuildConfig.API_BASE_URL
     }
 }
 
@@ -60,11 +64,16 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
 
-    // Room Database con KAPT
-    val roomVersion = "2.6.1"
-    implementation("androidx.room:room-runtime:$roomVersion")
-    implementation("androidx.room:room-ktx:$roomVersion")
-    kapt("androidx.room:room-compiler:$roomVersion")
+    // Retrofit: cliente HTTP que convierte la API REST en una interfaz Kotlin
+    implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    // Convertidor JSON <-> objetos Kotlin usando Gson
+    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+    // OkHttp: motor HTTP de Retrofit + interceptor para ver las peticiones en Logcat
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
+
+    // Corrutinas (las funciones suspend de Retrofit se llaman desde viewModelScope)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     // DataStore
     implementation("androidx.datastore:datastore-preferences:1.1.1")
@@ -79,8 +88,10 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
     implementation("androidx.camera:camera-view:$cameraxVersion")
 
-    // Testing
+    // Testing (pruebas unitarias en la JVM, carpeta src/test)
     testImplementation(libs.junit)
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1") // runTest + Dispatchers.setMain
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")          // servidor HTTP falso para probar Retrofit
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
