@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    id("com.google.devtools.ksp")
+    id("org.jetbrains.kotlinx.kover")
 }
 
 // Firma del APK de release con la llave keystore/rinconsur.jks.
@@ -19,16 +21,18 @@ android {
 
     defaultConfig {
         applicationId = "cl.duocuc.rinconsuranalytics"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // URL del backend leída desde gradle.properties -> disponible en código como BuildConfig.API_BASE_URL
-        val apiUrl = (project.findProperty("RINCONSUR_API_URL") as String?) ?: "http://10.0.2.2:8080/"
-        buildConfigField("String", "API_BASE_URL", "\"$apiUrl\"")
+        // URLs de los microservicios, se leen desde gradle.properties
+        val accesosUrl = (project.findProperty("RINCONSUR_ACCESOS_URL") as String?) ?: "http://10.0.2.2:8080/"
+        val usuariosUrl = (project.findProperty("RINCONSUR_USUARIOS_URL") as String?) ?: "http://10.0.2.2:8081/"
+        buildConfigField("String", "ACCESOS_URL", "\"$accesosUrl\"")
+        buildConfigField("String", "USUARIOS_URL", "\"$usuariosUrl\"")
     }
 
     signingConfigs {
@@ -61,7 +65,7 @@ android {
     }
     buildFeatures {
         compose = true
-        buildConfig = true // necesario para generar BuildConfig.API_BASE_URL
+        buildConfig = true // necesario para las URLs de BuildConfig
     }
 }
 
@@ -96,6 +100,11 @@ dependencies {
     // Corrutinas (las funciones suspend de Retrofit se llaman desde viewModelScope)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
+    // Room: muestras pendientes de envío y fotos de evidencia
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    ksp("androidx.room:room-compiler:2.6.1")
+
     // DataStore
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
@@ -119,4 +128,29 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+// Cobertura de la lógica (ViewModel, Repository, model y util). Se excluye lo que necesita un
+// dispositivo: pantallas Compose, navegación, Room/DataStore y el armado de dependencias.
+kover {
+    reports {
+        filters {
+            excludes {
+                packages(
+                    "cl.duocuc.rinconsuranalytics.view",
+                    "cl.duocuc.rinconsuranalytics.view.components",
+                    "cl.duocuc.rinconsuranalytics.navigations",
+                    "cl.duocuc.rinconsuranalytics.theme",
+                    "cl.duocuc.rinconsuranalytics.di",
+                    "cl.duocuc.rinconsuranalytics.data.local",
+                    "cl.duocuc.rinconsuranalytics.data.datastore",
+                    "cl.duocuc.rinconsuranalytics.data.remote"
+                )
+                classes("*.BuildConfig", "*.MainActivity*", "*.ComposableSingletons*")
+            }
+        }
+        verify {
+            rule("Minimo 80% de la logica") { minBound(80) }
+        }
+    }
 }

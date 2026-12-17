@@ -1,21 +1,3 @@
-/**
- * ===================================================================================
- * OBJETO: RetrofitClient (Singleton)
- * ===================================================================================
- * DESCRIPCIÓN Y FUNCIÓN EN EL PROYECTO:
- * Construye UNA sola instancia de Retrofit para toda la app (patrón Singleton con `object`).
- *
- * Piezas:
- * 1. OkHttpClient  -> motor HTTP. Se configuran timeouts y un HttpLoggingInterceptor
- *                     que imprime en Logcat cada petición/respuesta (solo en Debug).
- * 2. Retrofit      -> une la BASE_URL + OkHttp + GsonConverterFactory (JSON <-> Kotlin).
- * 3. ApiService    -> `retrofit.create(ApiService::class.java)` genera la implementación.
- *
- * BASE_URL viene de BuildConfig.API_BASE_URL (gradle.properties):
- *   Emulador -> http://10.0.2.2:8080/  (10.0.2.2 es el "localhost" del PC visto desde el emulador)
- * La URL SIEMPRE debe terminar en "/".
- * ===================================================================================
- */
 package cl.duocuc.rinconsuranalytics.data.remote
 
 import cl.duocuc.rinconsuranalytics.BuildConfig
@@ -25,34 +7,39 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
-object RetrofitClient {
+/**
+ * Arma los clientes Retrofit. Los microservicios propios llevan el token de sesión;
+ * la API externa (Open-Meteo) usa un cliente aparte para que nunca lo reciba.
+ */
+class RetrofitClient(private val tokenActual: () -> String?) {
 
-    val BASE_URL: String = BuildConfig.API_BASE_URL
-
-    /** Muestra en Logcat (filtro "okhttp") el JSON enviado y recibido. En Release no registra nada. */
-    private val loggingInterceptor = HttpLoggingInterceptor().apply {
-        level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY
-                else HttpLoggingInterceptor.Level.NONE
-    }
-
-    private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
-        .addInterceptor(loggingInterceptor)
-        .connectTimeout(15, TimeUnit.SECONDS)
+    private val clienteBase = OkHttpClient.Builder()
+        .addInterceptor(HttpLoggingInterceptor().apply {
+            // BASIC registra método, URL y código. No se usa BODY porque dejaría contraseñas en Logcat.
+            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
+        })
+        .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
-        .writeTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    /** `by lazy`: Retrofit se crea la primera vez que se usa, no al abrir la app. */
-    private val retrofit: Retrofit by lazy {
+    private val clienteConSesion = clienteBase.newBuilder()
+        .addInterceptor { chain ->
+            val token = tokenActual()
+            val request = if (token == null) chain.request()
+            else chain.request().newBuilder().header("Authorization", "Bearer $token").build()
+            chain.proceed(request)
+        }
+        .build()
+
+    val accesos: AccesosApi by lazy { crear(BuildConfig.ACCESOS_URL, clienteConSesion) }
+    val usuarios: UsuariosApi by lazy { crear(BuildConfig.USUARIOS_URL, clienteConSesion) }
+    val clima: OpenMeteoApi by lazy { crear(OpenMeteoApi.BASE_URL, clienteBase) }
+
+    private inline fun <reified T> crear(url: String, cliente: OkHttpClient): T =
         Retrofit.Builder()
-            .baseUrl(BASE_URL)
-            .client(okHttpClient)
+            .baseUrl(url)
+            .client(cliente)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
-    }
-
-    /** Instancia lista para usar: RetrofitClient.apiService.getAccesos() */
-    val apiService: ApiService by lazy {
-        retrofit.create(ApiService::class.java)
-    }
+            .create(T::class.java)
 }

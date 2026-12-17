@@ -10,7 +10,6 @@
  */
 package cl.duocuc.rinconsuranalytics.viewmodel
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cl.duocuc.rinconsuranalytics.data.remote.OpenMeteoApi
 import cl.duocuc.rinconsuranalytics.model.ClimaActual
@@ -31,7 +30,7 @@ data class ClimaUiState(
 
 class ClimaViewModel(
     private val repository: ClimaRepository
-) : ViewModel() {
+) : BaseViewModel() {
 
     private val _uiState = MutableStateFlow(ClimaUiState())
     val uiState: StateFlow<ClimaUiState> = _uiState.asStateFlow()

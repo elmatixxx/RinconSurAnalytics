@@ -12,6 +12,11 @@
  */
 package cl.duocuc.rinconsuranalytics.view
 
+import cl.duocuc.rinconsuranalytics.model.Rol
+import cl.duocuc.rinconsuranalytics.util.Textos
+import cl.duocuc.rinconsuranalytics.view.components.BarraDato
+import cl.duocuc.rinconsuranalytics.view.components.Pantalla
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -33,14 +38,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Nombre de cada acceso físico de la tienda. */
-private fun nombreAcceso(id: Int): String = when (id) {
-    1 -> "Acceso 1: Conn. Mall Norte"
-    2 -> "Acceso 2: Tienda Vecina"
-    3 -> "Acceso 3"
-    4 -> "Acceso 4"
-    else -> "Acceso $id"
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,7 +45,7 @@ fun DashboardScreen(
     navController: NavController,
     viewModel: RegisterViewModel,
     climaViewModel: ClimaViewModel,
-    onNavigateToRegister: () -> Unit
+    rol: Rol
 ) {
     val scrollState = rememberScrollState()
     val stats by viewModel.estadisticas.collectAsState()
@@ -63,41 +60,26 @@ fun DashboardScreen(
         climaViewModel.cargarClima()
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Rincón Sur - Accesos", style = MaterialTheme.typography.titleMedium)
-                        Text(fechaHoy, style = MaterialTheme.typography.labelSmall)
-                    }
-                },
-                actions = {
-                    AssistChip(
-                        onClick = { viewModel.cargarEstadisticas() },
-                        enabled = !cargando,
-                        label = { Text(if (cargando) "..." else "Sync") },
-                        leadingIcon = { Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            )
+    Pantalla(
+        "Rincón Sur - Accesos",
+        avisosDe = viewModel,
+        acciones = {
+            IconButton(onClick = { viewModel.cargarEstadisticas() }, enabled = !cargando) {
+                Icon(Icons.Default.CloudSync, contentDescription = "Actualizar")
+            }
         },
-        bottomBar = {
-            BottomNavigationBar(navController = navController)
-        }
+        barraInferior = { BottomNavigationBar(navController, rol) }
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(16.dp)
-                .verticalScroll(scrollState),
+                .verticalScroll(scrollState)
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Text("Hoy es $fechaHoy", style = MaterialTheme.typography.labelLarge)
+
             // Fila de Tarjetas Resumen
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ElevatedCard(modifier = Modifier.weight(1f)) {
@@ -129,32 +111,30 @@ fun DashboardScreen(
 
             // Una tarjeta por cada acceso con los datos del backend
             stats.porAcceso.forEach { acceso ->
-                val pctTransito = (acceso.proporcionTransito * 100).toInt()
+                val pctTransito = Math.round(acceso.proporcionTransito * 100)
                 ElevatedCard(
                     modifier = Modifier.fillMaxWidth().clickable {
-                        navController.navigate(Screen.AccessDetail.route)
+                        navController.navigate(Screen.AccessDetail.conId(acceso.accesoId))
                     }
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(nombreAcceso(acceso.accesoId), style = MaterialTheme.typography.titleMedium)
+                            Text(Textos.nombreAcceso(acceso.accesoId), style = MaterialTheme.typography.titleMedium)
                             Text("${acceso.total} pers.", style = MaterialTheme.typography.bodyMedium)
                         }
-                        LinearProgressIndicator(progress = { acceso.proporcionTransito }, modifier = Modifier.fillMaxWidth())
-                        Text(
-                            if (acceso.total == 0L) "Sin registros" else "$pctTransito% Tránsito / ${100 - pctTransito}% Compra",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline
+                        BarraDato(
+                            etiqueta = if (acceso.total == 0L) "Sin registros" else "$pctTransito% tránsito",
+                            valor = if (acceso.total == 0L) "" else "${100 - pctTransito}% compra",
+                            proporcion = acceso.proporcionTransito
                         )
                     }
                 }
             }
 
-            Button(
-                onClick = onNavigateToRegister,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("NUEVA MUESTRA DE REGISTRO")
+            if (rol.puedeRegistrar) {
+                Button(onClick = { navController.navigate(Screen.Register.route) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("NUEVA MUESTRA DE REGISTRO")
+                }
             }
         }
     }

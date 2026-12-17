@@ -1,98 +1,90 @@
-/**
- * ===================================================================================
- * COMPONABLE: RecoverPasswordScreen (Pantalla 2)
- * ===================================================================================
- * DESCRIPCIÓN Y FUNCIÓN EN EL PROYECTO:
- * Pantalla de Recuperación de Acceso. Valida el ingreso de correo institucional
- * y muestra información de soporte presencial con el coordinador CITT.
- * ===================================================================================
- */
 package cl.duocuc.rinconsuranalytics.view
 
-import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.text.input.KeyboardType
+import cl.duocuc.rinconsuranalytics.util.Campo
+import cl.duocuc.rinconsuranalytics.view.components.BotonCarga
+import cl.duocuc.rinconsuranalytics.view.components.CampoTexto
+import cl.duocuc.rinconsuranalytics.view.components.Pantalla
+import cl.duocuc.rinconsuranalytics.viewmodel.AuthViewModel
+import cl.duocuc.rinconsuranalytics.viewmodel.PasoRecuperacion
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Recuperación en dos pasos: pedir el código por correo y luego elegir la contraseña nueva. */
 @Composable
-fun RecoverPasswordScreen(
-    onNavigateBack: () -> Unit
-) {
-    var correo by remember { mutableStateOf("operador@rinconsur.cl") }
-    var enviado by remember { mutableStateOf(false) }
-    val context = LocalContext.current
+fun RecoverPasswordScreen(viewModel: AuthViewModel, onVolver: () -> Unit) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var email by rememberSaveable { mutableStateOf("") }
+    var codigo by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var confirmacion by rememberSaveable { mutableStateOf("") }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Recuperar Clave") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Volver")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            )
-        }
-    ) { innerPadding ->
-        Column(
+    LaunchedEffect(Unit) { viewModel.reiniciarFormulario() }
+
+    Pantalla("Recuperar contraseña", avisosDe = viewModel, onVolver = onVolver) { innerPadding ->
+        AnimatedContent(
+            targetState = state.pasoRecuperacion,
+            label = "paso",
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("RESTABLECER CREDENCIALES", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                    Text("Ingresa tu correo institucional registrado en el sistema de la tienda.", style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp)
+        ) { paso ->
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (paso) {
+                    PasoRecuperacion.PEDIR_CODIGO -> {
+                        Text("Ingresa el correo de tu cuenta y te enviaremos un código de 6 números.")
+                        CampoTexto(
+                            email, { email = it; viewModel.limpiarError(Campo.EMAIL) },
+                            "Email", Icons.Default.Email, state.errores[Campo.EMAIL], tipo = KeyboardType.Email
+                        )
+                        BotonCarga("ENVIAR CÓDIGO", state.isLoading, { viewModel.pedirCodigo(email) })
+                    }
 
-            Text("CORREO INSTITUCIONAL", style = MaterialTheme.typography.labelMedium)
-            OutlinedTextField(
-                value = correo,
-                onValueChange = { correo = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
+                    PasoRecuperacion.CAMBIAR_PASSWORD -> {
+                        Text("Si $email tiene una cuenta, recibirá un código. Vence en 15 minutos.")
+                        CampoTexto(
+                            codigo, { codigo = it; viewModel.limpiarError(Campo.CODIGO) },
+                            "Código", Icons.Default.Pin, state.errores[Campo.CODIGO], tipo = KeyboardType.Number
+                        )
+                        CampoTexto(
+                            password, { password = it; viewModel.limpiarError(Campo.PASSWORD) },
+                            "Contraseña nueva", Icons.Default.Lock, state.errores[Campo.PASSWORD],
+                            tipo = KeyboardType.Password, ayuda = "Mínimo 6 caracteres"
+                        )
+                        CampoTexto(
+                            confirmacion, { confirmacion = it; viewModel.limpiarError(Campo.CONFIRMACION) },
+                            "Repite la contraseña", Icons.Default.Lock, state.errores[Campo.CONFIRMACION],
+                            tipo = KeyboardType.Password
+                        )
+                        BotonCarga(
+                            "CAMBIAR CONTRASEÑA", state.isLoading,
+                            { viewModel.restablecer(email, codigo, password, confirmacion) }
+                        )
+                        TextButton(onClick = viewModel::reiniciarFormulario) { Text("Pedir otro código") }
+                    }
 
-            Button(
-                onClick = {
-                    enviado = true
-                    Toast.makeText(context, "Instrucciones enviadas a $correo", Toast.LENGTH_LONG).show()
-                },
-                modifier = Modifier.fillMaxWidth().height(50.dp)
-            ) {
-                Text("ENVIAR INSTRUCCIONES")
-            }
-
-            if (enviado) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Column {
-                            Text("✓ Soporte Presencial", style = MaterialTheme.typography.titleSmall)
-                            Text("También puedes acudir con el coordinador CITT en Plaza Norte.", style = MaterialTheme.typography.bodySmall)
-                        }
+                    PasoRecuperacion.LISTO -> {
+                        Icon(
+                            Icons.Default.CheckCircle, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(64.dp).align(Alignment.CenterHorizontally)
+                        )
+                        Text("Listo, ya puedes entrar con tu contraseña nueva.")
+                        Button(onClick = onVolver, modifier = Modifier.fillMaxWidth()) { Text("IR AL LOGIN") }
                     }
                 }
             }

@@ -1,6 +1,10 @@
 package cl.duocuc.rinconsuranalytics.viewmodel
 
+import cl.duocuc.rinconsuranalytics.fakes.FakeAccesosRepository
+import cl.duocuc.rinconsuranalytics.fakes.pendiente
 import cl.duocuc.rinconsuranalytics.model.Acceso
+import cl.duocuc.rinconsuranalytics.model.Usuario
+import cl.duocuc.rinconsuranalytics.repository.ApiException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -10,136 +14,178 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
-/** Pruebas unitarias de RegisterViewModel (formulario, guardar, editar, eliminar, estadísticas). */
 class RegisterViewModelTest {
 
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    private lateinit var repository: FakeRinconSurRepository
+    private val repository = FakeAccesosRepository()
     private lateinit var viewModel: RegisterViewModel
+    private val operador = Usuario(2, "Operador", "operador@rinconsur.cl", 2)
 
     @Before
     fun setUp() {
-        repository = FakeRinconSurRepository()
-        viewModel = RegisterViewModel(repository) // sin DataStore en las pruebas
+        viewModel = RegisterViewModel(repository)
+        viewModel.setUsuario(operador)
+    }
+
+    private fun enServidor(vararg compras: Boolean) = compras.forEachIndexed { i, compra ->
+        repository.servidor.add(Acceso(id = i + 1L, accesoId = 1, esIngreso = true, esComprador = compra))
     }
 
     @Test
-    fun `acompanantes nunca bajan de cero`() {
+    fun `los acompanantes van de 0 a 20`() {
         viewModel.onAcompanantesChanged(-1)
         assertEquals(0, viewModel.uiState.value.numeroAcompanantes)
 
-        viewModel.onAcompanantesChanged(1)
-        viewModel.onAcompanantesChanged(1)
-        assertEquals(2, viewModel.uiState.value.numeroAcompanantes)
+        repeat(25) { viewModel.onAcompanantesChanged(1) }
+        assertEquals(20, viewModel.uiState.value.numeroAcompanantes)
     }
 
     @Test
-    fun `guardarRegistro envia los datos del formulario y limpia campos`() {
-        // Arrange: el usuario llena el formulario
-        viewModel.setUserProfile("Juan", "juan@rinconsur.cl", userId = 7L)
+    fun `guardar envia el formulario y lo limpia`() {
         viewModel.onAccesoChanged(3)
+        viewModel.onDireccionChanged(false)
         viewModel.onTipoClienteChanged(true)
+        viewModel.onRangoEtarioChanged("Senior (>60)")
+        viewModel.onGeneroChanged("Mujer")
         viewModel.onAcompanantesChanged(2)
         viewModel.onObservacionesChanged("Compra en caja 1")
 
-        // Act
         viewModel.guardarRegistro()
 
-        // Assert: lo que llegó al "backend"
-        val enviado = repository.ultimoAccesoCreado
-        assertNotNull(enviado)
-        assertEquals(3, enviado?.accesoId)
-        assertEquals(true, enviado?.esComprador)
-        assertEquals(2, enviado?.numeroAcompanantes)
-        assertEquals(7L, enviado?.usuarioId)
-
-        // Assert: el formulario se limpió y hay mensaje de éxito
-        val estado = viewModel.uiState.value
-        assertEquals(0, estado.numeroAcompanantes)
-        assertEquals("", estado.observaciones)
-        assertFalse(estado.isGuardando)
-        assertNotNull(estado.mensajeExito)
-
-        // Assert: el registro nuevo aparece en la lista local
+        val guardado = repository.servidor.single()
+        assertEquals(3, guardado.accesoId)
+        assertFalse(guardado.esIngreso)
+        assertTrue(guardado.esComprador)
+        assertEquals("Mujer", guardado.genero)
+        assertEquals(2, guardado.numeroAcompanantes)
+        assertEquals(0, viewModel.uiState.value.numeroAcompanantes)
+        assertEquals("", viewModel.uiState.value.observaciones)
         assertEquals(1, viewModel.accesos.value.size)
+        assertEquals(false, viewModel.mensaje.value?.esError)
     }
 
     @Test
-    fun `observaciones vacias se envian como null`() {
+    fun `las observaciones en blanco se envian como null`() {
         viewModel.onObservacionesChanged("   ")
         viewModel.guardarRegistro()
 
-        assertNull(repository.ultimoAccesoCreado?.observaciones)
+        assertNull(repository.servidor.single().observaciones)
     }
 
     @Test
-    fun `guardarRegistro sin conexion muestra error y no limpia el formulario`() {
-        repository.simularSinConexion = true
-        viewModel.onAcompanantesChanged(1)
+    fun `observaciones demasiado largas no se guardan`() {
+        viewModel.onObservacionesChanged("a".repeat(501))
+        viewModel.guardarRegistro()
+
+        assertNotNull(viewModel.uiState.value.errorObservaciones)
+        assertTrue(repository.servidor.isEmpty())
+    }
+
+    @Test
+    fun `sin conexion la muestra queda pendiente y se envia despues`() {
+        repository.conectado = false
+        viewModel.guardarRegistro()
+        assertEquals(1, viewModel.pendientes.value.size)
+
+        repository.conectado = true
+        viewModel.cargarAccesos()
+
+        assertTrue(viewModel.pendientes.value.isEmpty())
+        assertEquals(1, viewModel.accesos.value.size)
+        assertEquals("Se enviaron 1 muestras pendientes", viewModel.mensaje.value?.texto)
+    }
+
+    @Test
+    fun `si el servidor rechaza la muestra no se pierde lo escrito`() {
+        repository.rechazo = ApiException(400, "Datos inválidos")
+        viewModel.onObservacionesChanged("algo")
 
         viewModel.guardarRegistro()
 
-        val estado = viewModel.uiState.value
-        assertNotNull(estado.error)
-        assertEquals(1, estado.numeroAcompanantes)
-        assertFalse(estado.isGuardando)
+        assertEquals("algo", viewModel.uiState.value.observaciones)
+        assertEquals(Mensaje("Datos inválidos", esError = true), viewModel.mensaje.value)
     }
 
     @Test
-    fun `cargarAccesos trae la lista del servidor`() {
-        repository.accesosEnServidor.add(Acceso(id = 1, accesoId = 1, esIngreso = true, esComprador = false))
-        repository.accesosEnServidor.add(Acceso(id = 2, accesoId = 2, esIngreso = false, esComprador = true))
+    fun `el analista no puede registrar`() {
+        viewModel.setUsuario(Usuario(4, "Analista", "analista@rinconsur.cl", 4))
+        viewModel.guardarRegistro()
 
+        assertTrue(repository.servidor.isEmpty())
+        assertEquals(true, viewModel.mensaje.value?.esError)
+    }
+
+    @Test
+    fun `sin usuario no se guarda nada`() {
+        viewModel.setUsuario(null)
+        viewModel.guardarRegistro()
+
+        assertTrue(repository.servidor.isEmpty())
+    }
+
+    @Test
+    fun `editar y eliminar actualizan la lista`() {
+        enServidor(false, false)
         viewModel.cargarAccesos()
 
-        assertEquals(2, viewModel.accesos.value.size)
+        viewModel.updateAccess(viewModel.accesos.value.first().copy(esComprador = true))
+        assertTrue(viewModel.accesos.value.first().esComprador)
+
+        viewModel.eliminarAcceso(1)
+        assertEquals(listOf(2L), viewModel.accesos.value.map { it.id })
+    }
+
+    @Test
+    fun `un 403 al editar o eliminar deja la lista igual`() {
+        enServidor(false)
+        viewModel.cargarAccesos()
+        repository.rechazo = ApiException(403, "Sin permiso")
+
+        viewModel.updateAccess(viewModel.accesos.value.first().copy(esComprador = true))
+        viewModel.eliminarAcceso(1)
+
+        assertFalse(viewModel.accesos.value.single().esComprador)
+        assertEquals("Sin permiso", viewModel.mensaje.value?.texto)
+    }
+
+    @Test
+    fun `las estadisticas calculan la conversion`() {
+        enServidor(true, false, false, false)
+        viewModel.cargarEstadisticas()
+
+        assertEquals(25.0, viewModel.estadisticas.value.porcentajeConversion, 0.001)
         assertFalse(viewModel.cargando.value)
     }
 
     @Test
-    fun `updateAccess reemplaza el registro editado en la lista`() {
-        repository.accesosEnServidor.add(Acceso(id = 1, accesoId = 1, esIngreso = true, esComprador = false))
+    fun `sin conexion el historial y las estadisticas avisan`() {
+        repository.conectado = false
+
         viewModel.cargarAccesos()
-
-        val editado = viewModel.accesos.value.first().copy(esComprador = true, numeroAcompanantes = 4)
-        viewModel.updateAccess(editado)
-
-        val enLista = viewModel.accesos.value.first()
-        assertTrue(enLista.esComprador)
-        assertEquals(4, enLista.numeroAcompanantes)
+        assertEquals(true, viewModel.mensaje.value?.esError)
+        viewModel.mensajeMostrado()
+        viewModel.cargarEstadisticas()
+        assertEquals(true, viewModel.mensaje.value?.esError)
     }
 
     @Test
-    fun `eliminarAcceso lo quita de la lista`() {
-        repository.accesosEnServidor.add(Acceso(id = 1, accesoId = 1, esIngreso = true, esComprador = false))
+    fun `cada usuario ve solo sus pendientes y puede descartarlas`() {
+        repository.pendientes.value = listOf(pendiente("a", usuarioId = 2), pendiente("b", usuarioId = 5))
+        assertEquals(listOf("a"), viewModel.pendientes.value.map { it.codigoCliente })
+
+        viewModel.descartarPendiente(viewModel.pendientes.value.first())
+        assertTrue(viewModel.pendientes.value.isEmpty())
+    }
+
+    @Test
+    fun `al cambiar de usuario se borra lo que habia en memoria`() {
+        enServidor(true)
         viewModel.cargarAccesos()
 
-        viewModel.eliminarAcceso(1)
+        viewModel.setUsuario(Usuario(5, "Otro", "otro@rinconsur.cl"))
 
         assertTrue(viewModel.accesos.value.isEmpty())
-        assertTrue(repository.accesosEnServidor.isEmpty())
-    }
-
-    @Test
-    fun `cargarEstadisticas calcula conversion`() {
-        repository.accesosEnServidor.add(Acceso(id = 1, accesoId = 1, esIngreso = true, esComprador = true))
-        repository.accesosEnServidor.add(Acceso(id = 2, accesoId = 1, esIngreso = true, esComprador = false))
-        repository.accesosEnServidor.add(Acceso(id = 3, accesoId = 2, esIngreso = true, esComprador = false))
-        repository.accesosEnServidor.add(Acceso(id = 4, accesoId = 2, esIngreso = true, esComprador = false))
-
-        viewModel.cargarEstadisticas()
-
-        val stats = viewModel.estadisticas.value
-        assertEquals(4L, stats.total)
-        assertEquals(25.0, stats.porcentajeConversion, 0.001)
-    }
-
-    @Test
-    fun `probarConexion muestra estado UP`() {
-        viewModel.probarConexion()
-
-        assertTrue(viewModel.estadoConexion.value.startsWith("Backend UP"))
     }
 }
