@@ -16,3 +16,7 @@ local.properties
 
 # Contraseñas de la llave de firma (no se suben)
 keystore.properties
+
+# Sesiones de Kotlin y carpeta de entrega
+.kotlin/sessions/
+/entrega/

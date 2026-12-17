@@ -14,7 +14,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
-        android:allowBackup="true"
+        android:name=".RinconSurApp"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -24,7 +25,7 @@
         android:theme="@style/Theme.RinconSurAnalytics"
         android:usesCleartextTraffic="true"
         tools:targetApi="31">
-        <!-- usesCleartextTraffic: permite HTTP (sin S) hacia el backend local 10.0.2.2:8080 -->
+        <!-- usesCleartextTraffic: permite HTTP (sin S) hacia el backend local 10.0.2.2 -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

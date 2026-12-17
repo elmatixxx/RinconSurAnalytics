@@ -13,23 +13,25 @@ package cl.duocuc.rinconsuranalytics.navigations
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.ListAlt
+import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavController
+import cl.duocuc.rinconsuranalytics.model.Rol
 import androidx.navigation.compose.currentBackStackEntryAsState
 
 data class NavItem(val label: String, val route: String, val icon: ImageVector)
 
 @Composable
-fun BottomNavigationBar(navController: NavController) {
-    val items = listOf(
+fun BottomNavigationBar(navController: NavController, rol: Rol) {
+    // El Analista solo consulta, por eso no ve la pestaña Registro
+    val items = listOfNotNull(
         NavItem("Inicio", Screen.Dashboard.route, Icons.Default.Home),
-        NavItem("Registro", Screen.Register.route, Icons.Default.AddCircle),
-        NavItem("Historial", Screen.History.route, Icons.Default.ListAlt),
+        NavItem("Registro", Screen.Register.route, Icons.Default.AddCircle).takeIf { rol.puedeRegistrar },
+        NavItem("Historial", Screen.History.route, Icons.AutoMirrored.Filled.ListAlt),
         NavItem("Analítica", Screen.Analytics.route, Icons.Default.Analytics),
         NavItem("Perfil", Screen.Profile.route, Icons.Default.Person)
     )

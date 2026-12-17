@@ -1,44 +1,56 @@
 package cl.duocuc.rinconsuranalytics.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+private val Claro = lightColorScheme(
+    primary = Petroleo,
+    onPrimary = Color.White,
+    primaryContainer = PetroleoClaro,
+    onPrimaryContainer = PetroleoOscuro,
+    secondary = Naranjo,
+    onSecondary = Color.White,
+    secondaryContainer = NaranjoClaro,
+    onSecondaryContainer = Color(0xFF4A1E00),
+    background = Arena,
+    surface = Arena,
+    surfaceVariant = ArenaOscura,
+    surfaceContainerLow = Color.White,          // tarjetas
+    surfaceContainer = ArenaOscura,             // barra inferior y menús
+    surfaceContainerHigh = Arena,               // diálogos
+    surfaceContainerHighest = ArenaOscura
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
+private val Oscuro = darkColorScheme(
+    primary = Celeste,
+    onPrimary = PetroleoOscuro,
+    primaryContainer = Petroleo,
+    onPrimaryContainer = PetroleoClaro,
+    secondary = NaranjoSuave,
+    onSecondary = Color(0xFF4A1E00),
+    secondaryContainer = Color(0xFF6B3208),
+    onSecondaryContainer = NaranjoClaro,
+    background = Noche,
+    surface = Noche,
+    surfaceVariant = NocheClara,
+    surfaceContainerLow = NocheClara,
+    surfaceContainer = NocheClara,
+    surfaceContainerHigh = NocheClara,
+    surfaceContainerHighest = NocheClara
 )
 
+/** No usa los colores dinámicos de Android 12+ para mantener la marca en todos los teléfonos. */
 @Composable
 fun RinconSurAnalyticsTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = if (darkTheme) Oscuro else Claro,
         typography = Typography,
         content = content
     )

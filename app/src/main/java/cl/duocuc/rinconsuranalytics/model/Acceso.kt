@@ -24,5 +24,6 @@ data class Acceso(
     val numeroAcompanantes: Int = 0,    // Cantidad de acompañantes
     val observaciones: String? = null,
     val timestamp: Long? = null,        // Fecha en milisegundos (si es null la pone el servidor)
-    val usuarioId: Long? = null         // Operador que registró la muestra
+    val usuarioId: Long? = null,        // Operador que registró la muestra
+    val codigoCliente: String? = null   // UUID que evita duplicados si la muestra se reenvía
 )

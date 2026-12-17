@@ -11,6 +11,12 @@
  */
 package cl.duocuc.rinconsuranalytics.view
 
+import cl.duocuc.rinconsuranalytics.model.Rol
+import cl.duocuc.rinconsuranalytics.view.components.BotonCarga
+import cl.duocuc.rinconsuranalytics.view.components.CampoTexto
+import cl.duocuc.rinconsuranalytics.view.components.Pantalla
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,32 +35,25 @@ import cl.duocuc.rinconsuranalytics.viewmodel.RegisterViewModel
 @Composable
 fun RegisterScreen(
     navController: NavController,
-    viewModel: RegisterViewModel
+    viewModel: RegisterViewModel,
+    rol: Rol
 ) {
     val state by viewModel.uiState.collectAsState()
     val haptic = LocalHapticFeedback.current
     val scrollState = rememberScrollState()
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Registro de Muestra") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            )
-        },
-        bottomBar = {
-            BottomNavigationBar(navController = navController)
-        }
+    Pantalla(
+        "Registro de muestra",
+        avisosDe = viewModel,
+        barraInferior = { BottomNavigationBar(navController, rol) }
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(16.dp)
-                .verticalScroll(scrollState),
+                .imePadding()
+                .verticalScroll(scrollState)
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 1. Seleccionar Acceso
@@ -158,44 +157,20 @@ fun RegisterScreen(
             }
 
             // 7. Observaciones
-            OutlinedTextField(
-                value = state.observaciones,
-                onValueChange = { viewModel.onObservacionesChanged(it) },
-                label = { Text("Observaciones (Opcional)") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+            CampoTexto(
+                valor = state.observaciones,
+                onCambio = viewModel::onObservacionesChanged,
+                etiqueta = "Observaciones (opcional)",
+                icono = Icons.Default.EditNote,
+                error = state.errorObservaciones,
+                ayuda = "${state.observaciones.length} / 500"
             )
 
             // Botón Guardar
-            Button(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.guardarRegistro()
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !state.isGuardando
-            ) {
-                Text(if (state.isGuardando) "GUARDANDO..." else "GUARDAR REGISTRO")
-            }
-
-            state.mensajeExito?.let { mensaje ->
-                Snackbar(action = {
-                    TextButton(onClick = { viewModel.clearMensaje() }) { Text("OK") }
-                }) {
-                    Text(mensaje)
-                }
-            }
-
-            // Error de la API (ej. backend apagado o datos inválidos)
-            state.error?.let { mensaje ->
-                Snackbar(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    action = { TextButton(onClick = { viewModel.clearError() }) { Text("OK") } }
-                ) {
-                    Text(mensaje)
-                }
-            }
+            BotonCarga("GUARDAR REGISTRO", state.isGuardando, {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.guardarRegistro()
+            })
         }
     }
 }

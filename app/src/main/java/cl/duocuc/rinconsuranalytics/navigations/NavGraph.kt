@@ -1,143 +1,109 @@
-/**
- * ===================================================================================
- * COMPONABLE: NavGraph
- * ===================================================================================
- * DESCRIPCIÓN Y FUNCIÓN EN EL PROYECTO:
- * Controla la navegación funcional y las transiciones animadas de la aplicación.
- * Define el grafo de navegación (NavHost) conectando las 9 pantallas desarrolladas
- * e incorporando animaciones fluidas (fade in/out y deslizamiento) requeridas por la rúbrica.
- * Login y Crear Cuenta usan AuthViewModel (backend vía Retrofit); al autenticarse
- * se copia el usuario al RegisterViewModel y se navega al Dashboard.
- * ===================================================================================
- */
 package cl.duocuc.rinconsuranalytics.navigations
 
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import cl.duocuc.rinconsuranalytics.model.Usuario
 import cl.duocuc.rinconsuranalytics.view.*
+import cl.duocuc.rinconsuranalytics.viewmodel.AnaliticaViewModel
 import cl.duocuc.rinconsuranalytics.viewmodel.AuthViewModel
 import cl.duocuc.rinconsuranalytics.viewmodel.ClimaViewModel
+import cl.duocuc.rinconsuranalytics.viewmodel.ConexionViewModel
+import cl.duocuc.rinconsuranalytics.viewmodel.EvidenciasViewModel
 import cl.duocuc.rinconsuranalytics.viewmodel.RegisterViewModel
+import cl.duocuc.rinconsuranalytics.viewmodel.UsuariosViewModel
+
+private const val DURACION = 300
 
 @Composable
 fun NavGraph(
     authViewModel: AuthViewModel,
     registerViewModel: RegisterViewModel,
-    climaViewModel: ClimaViewModel
+    analiticaViewModel: AnaliticaViewModel,
+    climaViewModel: ClimaViewModel,
+    usuariosViewModel: UsuariosViewModel,
+    conexionViewModel: ConexionViewModel,
+    evidenciasViewModel: EvidenciasViewModel
 ) {
     val navController = rememberNavController()
-    val authState by authViewModel.uiState.collectAsState()
+    val authState by authViewModel.uiState.collectAsStateWithLifecycle()
+    val usuario = authState.usuario
+    val volver: () -> Unit = { navController.popBackStack() }
 
-    // Cuando el backend confirma el login/registro, se guarda el perfil y se entra al Dashboard
-    LaunchedEffect(authState.usuario) {
-        val usuario = authState.usuario ?: return@LaunchedEffect
-        registerViewModel.setUserProfile(usuario.nombre, usuario.email, usuario.id)
-        navController.navigate(Screen.Dashboard.route) {
-            popUpTo(0) { inclusive = true }
-        }
-    }
+    /** Pantalla que solo se dibuja con sesión iniciada. */
+    fun NavGraphBuilder.privada(screen: Screen, contenido: @Composable (Usuario) -> Unit) =
+        composable(screen.route) { usuario?.let { contenido(it) } }
 
     NavHost(
         navController = navController,
-        startDestination = Screen.Login.route
+        startDestination = Screen.Login.route,
+        enterTransition = { fadeIn(tween(DURACION)) + slideIntoContainer(SlideDirection.Start, tween(DURACION)) { it / 6 } },
+        exitTransition = { fadeOut(tween(DURACION / 2)) },
+        popEnterTransition = { fadeIn(tween(DURACION)) },
+        popExitTransition = { fadeOut(tween(DURACION / 2)) + slideOutOfContainer(SlideDirection.End, tween(DURACION)) { it / 6 } }
     ) {
-        // 1. Login
         composable(Screen.Login.route) {
             LoginScreen(
-                authState = authState,
-                onLogin = { email, password -> authViewModel.login(email, password) },
-                onErrorShown = { authViewModel.limpiarError() },
-                onLoginSuccess = { navController.navigate(Screen.Dashboard.route) { popUpTo(Screen.Login.route) { inclusive = true } } },
-                onNavigateToRecover = { navController.navigate(Screen.RecoverPassword.route) },
-                onNavigateToCreateAccount = { navController.navigate(Screen.CreateAccount.route) }
+                viewModel = authViewModel,
+                onRecuperar = { navController.navigate(Screen.RecoverPassword.route) },
+                onCrearCuenta = { navController.navigate(Screen.CreateAccount.route) }
             )
         }
+        composable(Screen.CreateAccount.route) { CreateAccountScreen(authViewModel, volver) }
+        composable(Screen.RecoverPassword.route) { RecoverPasswordScreen(authViewModel, volver) }
 
-        // 1.1. Crear Cuenta (con opción Gmail / Google)
-        composable(Screen.CreateAccount.route) {
-            CreateAccountScreen(
-                authState = authState,
-                onRegister = { nombre, email, password -> authViewModel.registrar(nombre, email, password) },
-                onErrorShown = { authViewModel.limpiarError() },
-                onNavigateBack = { navController.popBackStack() }
-            )
-        }
+        privada(Screen.Dashboard) { DashboardScreen(navController, registerViewModel, climaViewModel, it.rol) }
+        privada(Screen.Register) { RegisterScreen(navController, registerViewModel, it.rol) }
+        privada(Screen.History) { HistoryScreen(navController, registerViewModel, it) }
+        privada(Screen.Analytics) { AnalyticsScreen(navController, analiticaViewModel, it.rol) }
+        privada(Screen.Profile) { ProfileScreen(navController, authViewModel, it) }
+        privada(Screen.EditProfile) { EditProfileScreen(authViewModel, it, volver) }
+        privada(Screen.Users) { UsersScreen(usuariosViewModel, it, volver) }
+        privada(Screen.ApiConfig) { ApiConfigScreen(conexionViewModel, volver) }
 
-        // 2. Recuperar Contraseña
-        composable(Screen.RecoverPassword.route) {
-            RecoverPasswordScreen(
-                onNavigateBack = { navController.popBackStack() }
-            )
-        }
-
-        // 3. Dashboard Principal
-        composable(Screen.Dashboard.route) {
-            DashboardScreen(
-                navController = navController,
-                viewModel = registerViewModel,
-                climaViewModel = climaViewModel,
-                onNavigateToRegister = { navController.navigate(Screen.Register.route) }
-            )
-        }
-
-        // 4. Detalle por Acceso (con CameraX)
-        composable(Screen.AccessDetail.route) {
-            AccessDetailScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onNavigateToRegister = { navController.navigate(Screen.Register.route) }
-            )
-        }
-
-        // 5. Registro de Muestra
-        composable(Screen.Register.route) {
-            RegisterScreen(
-                navController = navController,
-                viewModel = registerViewModel
-            )
-        }
-
-        // 6. Historial (API REST)
-        composable(Screen.History.route) {
-            HistoryScreen(
-                navController = navController,
-                viewModel = registerViewModel
-            )
-        }
-
-        // 7. Analítica de Perfil
-        composable(Screen.Analytics.route) {
-            AnalyticsScreen(
-                navController = navController
-            )
-        }
-
-        // 8. Configuración API REST
-        composable(Screen.ApiConfig.route) {
-            ApiConfigScreen(
-                navController = navController,
-                viewModel = registerViewModel
-            )
-        }
-
-        // 9. Mi Perfil & Sesión
-        composable(Screen.Profile.route) {
-            ProfileScreen(
-                navController = navController,
-                viewModel = registerViewModel,
-                onLogout = {
-                    authViewModel.cerrarSesion()
-                    navController.navigate(Screen.Login.route) {
-                        popUpTo(0) { inclusive = true }
+        composable(
+            Screen.AccessDetail.route,
+            arguments = listOf(navArgument("accesoId") { type = NavType.IntType })
+        ) { entry: NavBackStackEntry ->
+            val accesoId = entry.arguments?.getInt("accesoId") ?: 1
+            usuario?.let {
+                AccessDetailScreen(
+                    accesoId = accesoId,
+                    analiticaViewModel = analiticaViewModel,
+                    evidenciasViewModel = evidenciasViewModel,
+                    rol = it.rol,
+                    onVolver = volver,
+                    onRegistrar = {
+                        registerViewModel.onAccesoChanged(accesoId)
+                        navController.navigate(Screen.Register.route)
                     }
-                }
-            )
+                )
+            }
         }
+    }
+
+    // Va después del NavHost para que el grafo ya exista.
+    // Al iniciar sesión entra al Dashboard; al cerrarla (o si Android reinició la app) vuelve al login.
+    LaunchedEffect(usuario?.id) {
+        registerViewModel.setUsuario(usuario)
+        val enPublica = navController.currentDestination?.route in Screen.publicas
+        val destino = when {
+            usuario != null && enPublica -> Screen.Dashboard
+            usuario == null && !enPublica -> Screen.Login
+            else -> return@LaunchedEffect
+        }
+        navController.navigate(destino.route) { popUpTo(0) { inclusive = true } }
     }
 }

@@ -11,6 +11,14 @@
  */
 package cl.duocuc.rinconsuranalytics.view
 
+import cl.duocuc.rinconsuranalytics.model.Usuario
+import cl.duocuc.rinconsuranalytics.util.Validaciones
+import cl.duocuc.rinconsuranalytics.view.components.Pantalla
+import cl.duocuc.rinconsuranalytics.data.local.MuestraPendiente
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,30 +44,18 @@ import java.util.*
 @Composable
 fun HistoryScreen(
     navController: NavController,
-    viewModel: RegisterViewModel
+    viewModel: RegisterViewModel,
+    usuario: Usuario
 ) {
     val accesses by viewModel.accesos.collectAsState()
     val cargando by viewModel.cargando.collectAsState()
-    val uiState by viewModel.uiState.collectAsState()
-    val context = LocalContext.current
+    val pendientes by viewModel.pendientes.collectAsStateWithLifecycle()
     var filtro by remember { mutableStateOf("Todos") }
     var editingAccess by remember { mutableStateOf<Acceso?>(null) }
     var deletingAccess by remember { mutableStateOf<Acceso?>(null) }
 
     // Al entrar a la pantalla se piden los datos al backend
     LaunchedEffect(Unit) { viewModel.cargarAccesos() }
-
-    // Mensajes de éxito / error de las llamadas a la API
-    LaunchedEffect(uiState.error, uiState.mensajeExito) {
-        uiState.error?.let {
-            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-            viewModel.clearError()
-        }
-        uiState.mensajeExito?.let {
-            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
-            viewModel.clearMensaje()
-        }
-    }
 
     // Confirmación antes de eliminar
     deletingAccess?.let { access ->
@@ -98,7 +94,10 @@ fun HistoryScreen(
             onDismissRequest = { editingAccess = null },
             title = { Text("Editar Registro de Muestra") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Text("Acceso #${access.accesoId}", style = MaterialTheme.typography.titleSmall)
 
                     // Tipo de Cliente
@@ -133,20 +132,24 @@ fun HistoryScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { if (acompanantesEdit > 0) acompanantesEdit-- }) { Text("-") }
                         Text("$acompanantesEdit", style = MaterialTheme.typography.titleMedium)
-                        Button(onClick = { acompanantesEdit++ }) { Text("+") }
+                        Button(onClick = { if (acompanantesEdit < Validaciones.MAX_ACOMPANANTES) acompanantesEdit++ }) { Text("+") }
                     }
 
                     // Observaciones
+                    val errorObs = Validaciones.validarObservaciones(obsEdit)
                     OutlinedTextField(
                         value = obsEdit,
                         onValueChange = { obsEdit = it },
                         label = { Text("Observaciones") },
+                        isError = errorObs != null,
+                        supportingText = errorObs?.let { { Text(it) } },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             },
             confirmButton = {
                 Button(
+                    enabled = Validaciones.validarObservaciones(obsEdit) == null,
                     onClick = {
                         val updated = access.copy(
                             genero = generoEdit,
@@ -169,25 +172,15 @@ fun HistoryScreen(
         )
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Historial (API REST)") },
-                actions = {
-                    // Recarga manual desde el servidor
-                    IconButton(onClick = { viewModel.cargarAccesos() }, enabled = !cargando) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Recargar")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            )
+    Pantalla(
+        "Historial",
+        avisosDe = viewModel,
+        acciones = {
+            IconButton(onClick = { viewModel.cargarAccesos() }, enabled = !cargando) {
+                Icon(Icons.Default.Refresh, contentDescription = "Recargar")
+            }
         },
-        bottomBar = {
-            BottomNavigationBar(navController = navController)
-        }
+        barraInferior = { BottomNavigationBar(navController, usuario.rol) }
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -207,25 +200,29 @@ fun HistoryScreen(
                 }
             }
 
+            if (pendientes.isNotEmpty()) {
+                PendientesCard(pendientes, cargando, { viewModel.cargarAccesos() }, { viewModel.descartarPendiente(it) })
+            }
+
             if (cargando && accesses.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
             } else if (filteredList.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No hay registros en el servidor.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
+                    Text("No hay registros para mostrar.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(filteredList) { access ->
+                    items(filteredList, key = { it.id ?: 0 }) { access ->
                         val tipoStr = if (access.esComprador) "🛍 Comprador" else "🚶 Tránsito (${access.rangoEtario})"
                         val direccionStr = if (access.esIngreso) "⤵ Entrada" else "⤴ Salida"
                         val fechaStr = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(access.timestamp ?: 0L))
 
-                        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                        ElevatedCard(modifier = Modifier.fillMaxWidth().animateItem()) {
                             Column(
                                 modifier = Modifier.padding(16.dp).fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -238,13 +235,16 @@ fun HistoryScreen(
                                     Text("Acceso ${access.accesoId} - $tipoStr", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                                     
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        // Editar -> PUT /api/accesos/{id}
-                                        IconButton(onClick = { editingAccess = access }) {
-                                            Icon(Icons.Default.Edit, contentDescription = "Editar")
+                                        // Los botones dependen del rol; el backend valida lo mismo
+                                        if (usuario.rol.puedeEditar(access, usuario.id)) {
+                                            IconButton(onClick = { editingAccess = access }) {
+                                                Icon(Icons.Default.Edit, contentDescription = "Editar")
+                                            }
                                         }
-                                        // Eliminar -> DELETE /api/accesos/{id}
-                                        IconButton(onClick = { deletingAccess = access }) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Eliminar", tint = MaterialTheme.colorScheme.error)
+                                        if (usuario.rol.puedeEliminar) {
+                                            IconButton(onClick = { deletingAccess = access }) {
+                                                Icon(Icons.Default.Delete, contentDescription = "Eliminar", tint = MaterialTheme.colorScheme.error)
+                                            }
                                         }
                                     }
                                 }
@@ -258,6 +258,50 @@ fun HistoryScreen(
 
                                 Text(fechaStr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Muestras guardadas en Room que todavía no llegan al servidor. */
+@Composable
+private fun PendientesCard(
+    pendientes: List<MuestraPendiente>,
+    enviando: Boolean,
+    onEnviar: () -> Unit,
+    onDescartar: (MuestraPendiente) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Pendientes de envío: ${pendientes.size}",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onEnviar, enabled = !enviando) {
+                    Icon(Icons.Default.CloudUpload, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Enviar")
+                }
+            }
+            LazyColumn(Modifier.heightIn(max = 160.dp)) {
+                items(pendientes, key = { it.codigoCliente }) { muestra ->
+                    Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
+                        val hora = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(muestra.timestamp))
+                        Text(
+                            "Acceso ${muestra.accesoId} · $hora" + (muestra.ultimoError?.let { "\n$it" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { onDescartar(muestra) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Descartar muestra pendiente")
                         }
                     }
                 }

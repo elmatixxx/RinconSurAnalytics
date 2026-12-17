@@ -1,113 +1,102 @@
-/**
- * ===================================================================================
- * COMPONABLE: ProfileScreen (Pantalla 9)
- * ===================================================================================
- * DESCRIPCIÓN Y FUNCIÓN EN EL PROYECTO:
- * Pantalla de Mi Perfil & Sesión. Muestra de forma reactiva los datos del usuario actual
- * (nombre, correo) obtenidos desde DataStore y ViewModel, la asignación operativa
- * del operador y el botón para cerrar sesión.
- * ===================================================================================
- */
 package cl.duocuc.rinconsuranalytics.view
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.navigation.NavController
+import cl.duocuc.rinconsuranalytics.model.Usuario
 import cl.duocuc.rinconsuranalytics.navigations.BottomNavigationBar
-import cl.duocuc.rinconsuranalytics.viewmodel.RegisterViewModel
+import cl.duocuc.rinconsuranalytics.navigations.Screen
+import cl.duocuc.rinconsuranalytics.view.components.Pantalla
+import cl.duocuc.rinconsuranalytics.viewmodel.AuthViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(
-    navController: NavController,
-    viewModel: RegisterViewModel,
-    onLogout: () -> Unit
-) {
-    val state by viewModel.uiState.collectAsState()
-    val scrollState = rememberScrollState()
+fun ProfileScreen(navController: NavController, viewModel: AuthViewModel, usuario: Usuario) {
+    var confirmarSalida by remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Mi Perfil") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            )
-        },
-        bottomBar = {
-            BottomNavigationBar(navController = navController)
-        }
+    if (confirmarSalida) {
+        AlertDialog(
+            onDismissRequest = { confirmarSalida = false },
+            title = { Text("Cerrar sesión") },
+            text = { Text("La próxima vez tendrás que entrar con tu contraseña.") },
+            confirmButton = { Button(onClick = viewModel::cerrarSesion) { Text("CERRAR SESIÓN") } },
+            dismissButton = { TextButton(onClick = { confirmarSalida = false }) { Text("Cancelar") } }
+        )
+    }
+
+    Pantalla(
+        "Mi perfil",
+        avisosDe = viewModel,
+        barraInferior = { BottomNavigationBar(navController, usuario.rol) }
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(16.dp)
-                .verticalScroll(scrollState),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Tarjeta de Usuario
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(24.dp).fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.AccountCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(72.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        Icons.Default.AccountCircle, contentDescription = null,
+                        modifier = Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary
                     )
-                    Text(state.currentUser, style = MaterialTheme.typography.titleLarge)
-                    Text(state.currentEmail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-                    Text("Operador Conteo y Muestreo", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(usuario.nombre, style = MaterialTheme.typography.titleLarge)
+                    Text(usuario.email, style = MaterialTheme.typography.bodySmall)
+                    Text(usuario.rol.nombre, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
+                    Text(usuario.rol.descripcion, style = MaterialTheme.typography.bodySmall)
                 }
             }
-
-            // Asignación Operativa
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("ASIGNACIÓN OPERATIVA", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                    Text("• Local: Rincón Sur - Plaza Norte", style = MaterialTheme.typography.bodyMedium)
-                    Text("• Accesos: Acceso 1 al 4", style = MaterialTheme.typography.bodyMedium)
-                    Text("• Turno: Tarde (12:00 - 20:00 hrs)", style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-
-            // Sesión Activa
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f))
+            OutlinedButton(
+                onClick = { navController.navigate(Screen.EditProfile.route) },
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("SESIÓN ACTIVA", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
-                    Text("Sesión validada por el backend y guardada en el dispositivo (DataStore).", style = MaterialTheme.typography.bodySmall)
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Button(
-                        onClick = onLogout,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                    ) {
-                        Icon(Icons.Default.ExitToApp, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("CERRAR SESIÓN")
-                    }
+                Icon(Icons.Default.Edit, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Editar perfil o contraseña")
+            }
+            if (usuario.rol.puedeGestionarUsuarios) {
+                OutlinedButton(
+                    onClick = { navController.navigate(Screen.Users.route) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Group, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Gestionar usuarios")
                 }
+                OutlinedButton(
+                    onClick = { navController.navigate(Screen.ApiConfig.route) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Dns, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Estado de los servicios")
+                }
+            }
+            Button(
+                onClick = { confirmarSalida = true },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("CERRAR SESIÓN")
             }
         }
     }

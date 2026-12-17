@@ -1,189 +1,110 @@
-/**
- * ===================================================================================
- * COMPONABLE: AccessDetailScreen (Pantalla 4)
- * ===================================================================================
- * DESCRIPCIÓN Y FUNCIÓN EN EL PROYECTO:
- * Pantalla de Detalle por Acceso. Integra el recurso nativo **CameraX** para mostrar
- * una vista previa de la cámara en tiempo real (PreviewView), junto con resúmenes
- * de tráfico, ubicación física y desgloses etarios.
- * ===================================================================================
- */
 package cl.duocuc.rinconsuranalytics.view
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.draw.clip
+import cl.duocuc.rinconsuranalytics.data.local.Evidencia
+import cl.duocuc.rinconsuranalytics.model.Rol
+import cl.duocuc.rinconsuranalytics.util.Textos
+import cl.duocuc.rinconsuranalytics.view.components.Avisos
+import cl.duocuc.rinconsuranalytics.view.components.CamaraEvidencia
+import cl.duocuc.rinconsuranalytics.view.components.FotoMiniatura
+import cl.duocuc.rinconsuranalytics.view.components.Pantalla
+import cl.duocuc.rinconsuranalytics.viewmodel.AnaliticaViewModel
+import cl.duocuc.rinconsuranalytics.viewmodel.EvidenciasViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Indicadores de un acceso y sus fotos de evidencia (CameraX). */
 @Composable
 fun AccessDetailScreen(
-    onNavigateBack: () -> Unit,
-    onNavigateToRegister: () -> Unit
+    accesoId: Int,
+    analiticaViewModel: AnaliticaViewModel,
+    evidenciasViewModel: EvidenciasViewModel,
+    rol: Rol,
+    onVolver: () -> Unit,
+    onRegistrar: () -> Unit
 ) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val scrollState = rememberScrollState()
+    val state by analiticaViewModel.uiState.collectAsStateWithLifecycle()
+    val evidencias by remember(accesoId) { evidenciasViewModel.evidencias(accesoId) }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    var porEliminar by remember { mutableStateOf<Evidencia?>(null) }
 
-    var hasCameraPermission by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    LaunchedEffect(accesoId) { analiticaViewModel.cargar(state.dias, accesoId) }
+
+    porEliminar?.let { evidencia ->
+        AlertDialog(
+            onDismissRequest = { porEliminar = null },
+            title = { Text("Eliminar foto") },
+            text = { Text("La foto se borrará de este teléfono.") },
+            confirmButton = {
+                Button(onClick = { evidenciasViewModel.eliminar(evidencia); porEliminar = null }) { Text("ELIMINAR") }
+            },
+            dismissButton = { TextButton(onClick = { porEliminar = null }) { Text("Cancelar") } }
         )
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasCameraPermission = granted
-        if (!granted) {
-            Toast.makeText(context, "Permiso de cámara denegado", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        if (!hasCameraPermission) {
-            permissionLauncher.launch(Manifest.permission.CAMERA)
-        }
-    }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Acceso 2: Tienda Vecina") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Volver")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            )
-        }
-    ) { innerPadding ->
+    Pantalla(Textos.nombreAcceso(accesoId), avisosDe = analiticaViewModel, onVolver = onVolver) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(16.dp)
-                .verticalScroll(scrollState),
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Ubicación Física
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("UBICACIÓN FÍSICA", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("Paso peatonal entre Mall y Tienda Mejoramiento del Hogar.", style = MaterialTheme.typography.bodyMedium)
+            if (rol.puedeRegistrar) {
+                Button(onClick = onRegistrar, modifier = Modifier.fillMaxWidth()) {
+                    Text("REGISTRAR MUESTRA EN ESTE ACCESO")
                 }
             }
-
-            // Resumen de Hoy
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("RESUMEN DE HOY", style = MaterialTheme.typography.titleSmall)
-                    Text("• Registros Totales: 1,500", style = MaterialTheme.typography.bodyMedium)
-                    Text("• Tránsito Peatonal: 1,230 (82%)", style = MaterialTheme.typography.bodyMedium)
-                    Text("• Clientes Compradores: 270 (18%)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
-                }
-            }
-
-            // Desglos Etario en Tránsito
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("DESGLOSE ETARIO EN TRÁNSITO", style = MaterialTheme.typography.titleSmall)
-                    
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Jóvenes (<25)", style = MaterialTheme.typography.bodySmall)
-                        Text("60%", style = MaterialTheme.typography.bodySmall)
-                    }
-                    LinearProgressIndicator(progress = { 0.60f }, modifier = Modifier.fillMaxWidth())
-
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Adultos (25-60)", style = MaterialTheme.typography.bodySmall)
-                        Text("30%", style = MaterialTheme.typography.bodySmall)
-                    }
-                    LinearProgressIndicator(progress = { 0.30f }, modifier = Modifier.fillMaxWidth())
-
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Seniors (>60)", style = MaterialTheme.typography.bodySmall)
-                        Text("10%", style = MaterialTheme.typography.bodySmall)
-                    }
-                    LinearProgressIndicator(progress = { 0.10f }, modifier = Modifier.fillMaxWidth())
-                }
-            }
-
-            // CámaraX Preview Card
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("CÁMARA EN VIVO - RECONOCIMIENTO / MUESTRA", style = MaterialTheme.typography.titleSmall)
-                    if (hasCameraPermission) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(200.dp)
-                        ) {
-                            AndroidView(
-                                factory = { ctx ->
-                                    val previewView = PreviewView(ctx)
-                                    val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
-                                    cameraProviderFuture.addListener({
-                                        val cameraProvider = cameraProviderFuture.get()
-                                        val preview = Preview.Builder().build().also {
-                                            it.setSurfaceProvider(previewView.surfaceProvider)
-                                        }
-                                        val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-                                        try {
-                                            cameraProvider.unbindAll()
-                                            cameraProvider.bindToLifecycle(
-                                                lifecycleOwner, cameraSelector, preview
-                                            )
-                                        } catch (exc: Exception) {
-                                            // Handle exception
-                                        }
-                                    }, ContextCompat.getMainExecutor(ctx))
-                                    previewView
-                                },
-                                modifier = Modifier.fillMaxSize()
-                            )
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Fotos del acceso (${evidencias.size})", style = MaterialTheme.typography.titleSmall)
+                    if (evidencias.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(evidencias, key = { it.id }) { evidencia ->
+                                Box(Modifier.animateItem()) {
+                                    FotoMiniatura(
+                                        evidencia.ruta, "Foto del acceso $accesoId",
+                                        Modifier.size(110.dp).clip(RoundedCornerShape(8.dp))
+                                    )
+                                    if (rol.puedeRegistrar) {
+                                        FilledTonalIconButton(
+                                            onClick = { porEliminar = evidencia },
+                                            modifier = Modifier.align(Alignment.TopEnd)
+                                        ) { Icon(Icons.Default.Delete, contentDescription = "Eliminar foto") }
+                                    }
+                                }
+                            }
                         }
-                    } else {
-                        Text("Se requiere permiso de cámara para ver la vista previa.", color = MaterialTheme.colorScheme.error)
+                    }
+                    if (rol.puedeRegistrar) {
+                        CamaraEvidencia(
+                            accesoId,
+                            onFoto = { evidenciasViewModel.fotoTomada(accesoId, it) },
+                            onError = evidenciasViewModel::fotoFallida
+                        )
+                        Avisos(evidenciasViewModel)
+                    } else if (evidencias.isEmpty()) {
+                        Text("No hay fotos en este teléfono.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
-
-            // Botón Tomar Muestra Rápida
-            Button(
-                onClick = {
-                    Toast.makeText(context, "Capturando muestra con CameraX...", Toast.LENGTH_SHORT).show()
-                    onNavigateToRegister()
-                },
-                modifier = Modifier.fillMaxWidth().height(50.dp)
-            ) {
-                Icon(Icons.Default.CameraAlt, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Tomar Muestra Rápida")
-            }
+            SelectorPeriodo(state.dias) { analiticaViewModel.cargar(it, accesoId) }
+            if (state.cargando) LinearProgressIndicator(Modifier.fillMaxWidth())
+            state.datos?.let { ResumenAnalitica(it, state.hallazgo) }
         }
     }
 }
